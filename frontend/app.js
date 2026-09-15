@@ -33,6 +33,11 @@ const WASTE_RU = {
   organic: "органика",
   none: "—",
 };
+const CTX_RU = {
+  road_type: { main_road: "магистраль", school_access: "у школы", bridge: "мост", residential: "двор/внутриквартальная" },
+  traffic: { high: "интенсивный трафик", medium: "средний трафик", low: "слабый трафик" },
+  weather: { dry: "сухая", wet: "мокрая", ice: "лёд/снег" },
+};
 
 /* ---------- вкладки ---------- */
 document.querySelectorAll(".tab").forEach((btn) => {
@@ -169,6 +174,16 @@ function renderRoadResult(r) {
   }
 
   if (r.note) box.append(el("div", "note", "⚠ " + r.note));
+  if (r.context) {
+    const cb = el("div", "block");
+    cb.append(el("h3", null, "Контекст (определён ИИ по фото)"));
+    const c = el("div", "factor-item");
+    c.textContent = [CTX_RU.road_type[r.context.road_type], CTX_RU.traffic[r.context.traffic_level], CTX_RU.weather[r.context.weather]]
+      .filter(Boolean)
+      .join(" · ");
+    cb.append(c);
+    box.append(cb);
+  }
   box.append(confBlock(r.confidence, r.image_quality));
   box.append(priorityBanner(r.priority, r.priority_score));
   box.append(factorsBlock(r.factors));
@@ -193,7 +208,7 @@ function renderWasteResult(r) {
   const row2 = el("div", "defect-item");
   row2.append(el("span", null, "Типы отходов:"), el("span", "badge other", (r.waste_types || []).map((w) => WASTE_RU[w] || w).join(", ") || "—"));
   const row3 = el("div", "defect-item");
-  row3.append(el("span", null, "Контекст:"), el("span", "badge other", [r.near_water && "рядом вода", r.near_residential && "жилая зона"].filter(Boolean).join(", ") || "без чувств. объектов"));
+  row3.append(el("span", null, "Окружение (ИИ):"), el("span", "badge other", [r.near_water && "рядом вода/канал", r.near_residential && "жилая зона"].filter(Boolean).join(", ") || "без чувств. объектов"));
   db.append(row1, row2, row3);
   box.append(db);
 
@@ -219,9 +234,6 @@ async function analyzeRoad() {
   status.textContent = "Анализируем… (обычно 2–6 сек)";
   const fd = new FormData();
   files.forEach((f) => fd.append("files", f));
-  fd.append("road_type", document.getElementById("road-type").value);
-  fd.append("traffic", document.getElementById("road-traffic").value);
-  fd.append("weather", document.getElementById("road-weather").value);
   try {
     const res = await fetch("/api/analyze/road", { method: "POST", body: fd });
     const data = await res.json();
@@ -250,11 +262,6 @@ async function analyzeWaste() {
   status.textContent = "Анализируем… (обычно 2–6 сек)";
   const fd = new FormData();
   files.forEach((f) => fd.append("files", f));
-  fd.append("text", document.getElementById("waste-text").value);
-  fd.append("lat", document.getElementById("waste-lat").value);
-  fd.append("lng", document.getElementById("waste-lng").value);
-  fd.append("near_water", document.getElementById("waste-water").checked ? "true" : "false");
-  fd.append("near_residential", document.getElementById("waste-res").checked ? "true" : "false");
   try {
     const res = await fetch("/api/analyze/waste", { method: "POST", body: fd });
     const data = await res.json();

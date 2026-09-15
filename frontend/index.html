@@ -28,7 +28,7 @@
       <div class="layout">
         <div class="card form-card">
           <h2>Анализ фото дороги</h2>
-          <p class="hint">Загрузите 1–3 фото участка дороги и укажите контекст.</p>
+          <p class="hint">Загрузите 1–3 фото участка дороги — остальное определит ИИ.</p>
 
           <label class="file-zone" id="road-file-zone">
             <input type="file" id="road-files" accept="image/*" multiple hidden />
@@ -39,33 +39,7 @@
           </label>
           <div class="thumbs" id="road-thumbs"></div>
 
-          <div class="fields">
-            <div class="field">
-              <label>Тип дороги</label>
-              <select id="road-type">
-                <option value="main_road">Магистраль</option>
-                <option value="school_access">У школы</option>
-                <option value="bridge">Мост</option>
-                <option value="residential">Двор / внутриквартальная</option>
-              </select>
-            </div>
-            <div class="field">
-              <label>Трафик</label>
-              <select id="road-traffic">
-                <option value="high">Интенсивный</option>
-                <option value="medium" selected>Средний</option>
-                <option value="low">Слабый</option>
-              </select>
-            </div>
-            <div class="field">
-              <label>Погода</label>
-              <select id="road-weather">
-                <option value="dry" selected>Сухая</option>
-                <option value="wet">Мокрая</option>
-                <option value="ice">Лёд / снег</option>
-              </select>
-            </div>
-          </div>
+          <p class="hint context-hint">Контекст (тип дороги, трафик, погода) определит ИИ сам по фото.</p>
 
           <button class="primary" id="road-analyze">Анализировать</button>
           <div class="status" id="road-status"></div>
@@ -82,7 +56,7 @@
       <div class="layout">
         <div class="card form-card">
           <h2>Анализ фото территории</h2>
-          <p class="hint">Загрузите 1–3 фото, текст обращения и геоданные.</p>
+          <p class="hint">Загрузите 1–3 фото территории — остальное определит ИИ.</p>
 
           <label class="file-zone" id="waste-file-zone">
             <input type="file" id="waste-files" accept="image/*" multiple hidden />
@@ -93,22 +67,7 @@
           </label>
           <div class="thumbs" id="waste-thumbs"></div>
 
-          <div class="fields">
-            <div class="field full">
-              <label>Текст обращения</label>
-              <textarea id="waste-text" rows="2" placeholder="Например: возле канала появилась куча мусора"></textarea>
-            </div>
-            <div class="field">
-              <label>Широта</label>
-              <input type="number" id="waste-lat" step="0.0001" value="44.8200" />
-            </div>
-            <div class="field">
-              <label>Долгота</label>
-              <input type="number" id="waste-lng" step="0.0001" value="65.5500" />
-            </div>
-            <label class="check"><input type="checkbox" id="waste-water" /> рядом вода / канал</label>
-            <label class="check"><input type="checkbox" id="waste-res" /> рядом жилая зона</label>
-          </div>
+          <p class="hint context-hint">Окружение (вода, жилая зона) определит ИИ сам по фото.</p>
 
           <button class="primary" id="waste-analyze">Анализировать</button>
           <div class="status" id="waste-status"></div>

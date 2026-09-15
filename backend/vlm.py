@@ -79,38 +79,46 @@ def ask(prompt: str, images: list[str | bytes], max_retries: int = 2) -> dict:
 # Промпты
 # ---------------------------------------------------------------------------
 
-ROAD_PROMPT = """Ты — система диагностики дорожного покрытия. Проанализируй фото дороги и ответь ТОЛЬКО строгим JSON без пояснений, в формате:
+ROAD_PROMPT = """Ты — система диагностики дорожного покрытия. Внимательно и детально проанализируй фото дороги. Ответь ТОЛЬКО строгим JSON без пояснений:
 {
   "has_defect": true,
   "defects": [
     {"type": "pothole | crack | erosion | other | none",
      "severity": "low | medium | high",
-     "location": "короткое описание, где на фото"}
+     "location": "короткое описание, где на фото (левая/правая часть, центр, передний план)"}
   ],
+  "road_type": "main_road | school_access | bridge | residential",
+  "traffic_level": "high | medium | low",
+  "weather": "dry | wet | ice",
   "image_quality": "good | fair | poor",
   "confidence": 0,
-  "description": "1-2 предложения, что видно"
+  "description": "2-3 предложения: состояние покрытия, дефекты, контекст (тип дороги, машины, здания, люди)"
 }
 Правила:
+- road_type определи по фото: широкая дорога с разметкой/несколькими полосами — main_road; видны школа, дети, пешеходный переход — school_access; мост/надземное сооружение — bridge; узкая дорога во дворе/микрорайоне — residential.
+- traffic_level оцени по количеству видимых машин и масштабу дороги (пусто — low, немного — medium, много/поток — high).
+- weather — по покрытию: лужи/мокрое — wet, лёд/снег — ice, иначе — dry.
 - Если дефектов нет — has_defect: false, defects: [].
 - Если фото тёмное, размытое или под неудобным углом — понизи confidence и укажи image_quality: "poor".
-- confidence — число 0-100.
+- confidence — число 0-100 (уверенность в оценке дефектов).
 - Ответ — только JSON, без markdown и текста вокруг."""
 
-WASTE_PROMPT = """Ты — система мониторинга незаконных свалок. Проанализируй фото и, если дан текст обращения, учти его. Ответь ТОЛЬКО строгим JSON:
+WASTE_PROMPT = """Ты — система мониторинга незаконных свалок. Внимательно и детально проанализируй фото. Ответь ТОЛЬКО строгим JSON:
 {
   "classification": "likely_dump | normal_object | uncertain",
   "waste_types": ["plastic | construction | organic | mixed | none"],
   "scale": "scattered | small_pile | medium_pile | large_pile | none",
+  "near_water": true,
+  "near_residential": true,
   "image_quality": "good | fair | poor",
   "confidence": 0,
-  "description": "1-2 предложения"
+  "description": "2-3 предложения: что видно, масштаб, окружение"
 }
 Правила:
-- "normal_object" — обычная контейнерная площадка, стройплощадка с материалами в порядке, чистая территория.
-- "uncertain" + пониженный confidence — тёмное/размытое фото или непонятный объект.
-- scale: scattered = разбросан; small/medium/large_pile = куча от малой к огромной.
+- classification "normal_object" — обычная контейнерная площадка, стройплощадка с материалами в порядке, чистая территория.
+- classification "uncertain" + пониженный confidence — тёмное/размытое фото или непонятный объект.
+- scale: scattered = разбросан по поверхности; small/medium/large_pile = куча от малой к огромной.
+- near_water — true, если на фото рядом видны вода, канал, река, пруд или ливневая канава.
+- near_residential — true, если рядом видны дома, заборы, дворы, окна.
 - confidence — число 0-100.
-- Ответ — только JSON, без markdown и пояснений.
-
-Текст обращения (может быть пустым): {TEXT}"""
+- Ответ — только JSON, без markdown и пояснений."""

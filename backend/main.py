@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from fastapi import FastAPI, File, Form, UploadFile
+from fastapi import FastAPI, File, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -26,6 +26,9 @@ app.add_middleware(
 MAX_PHOTOS = 3
 QUALITY_RANK = {"poor": 0, "fair": 1, "good": 2}
 SEV_RANK = {"low": 0, "medium": 1, "high": 2}
+ROAD_CONTEXT_KEYS = ("main_road", "school_access", "bridge", "residential")
+TRAFFIC_KEYS = ("high", "medium", "low")
+WEATHER_KEYS = ("dry", "wet", "ice")
 
 
 async def read_photos(files: list[UploadFile]) -> list[bytes]:
@@ -38,7 +41,7 @@ async def read_photos(files: list[UploadFile]) -> list[bytes]:
 
 def merge_road_photos(photo_results: list[dict]) -> dict:
     """Объединяем результаты по 1-3 фото: дефекты по типам (макс серьёзности),
-    confidence — среднее, качество — худшее."""
+    confidence — среднее, качество — худшее, контекст — из самого уверенного фото."""
     by_type: dict[str, dict] = {}
     confs, qualities = [], []
     for r in photo_results:
@@ -52,11 +55,18 @@ def merge_road_photos(photo_results: list[dict]) -> dict:
                 ):
                     by_type[t] = d
     defects = [d for t, d in by_type.items() if t != "none"]
+    best = max(photo_results, key=lambda r: r.get("confidence", 0))
+    context = {
+        "road_type": best.get("road_type") if best.get("road_type") in ROAD_CONTEXT_KEYS else "residential",
+        "traffic_level": best.get("traffic_level") if best.get("traffic_level") in TRAFFIC_KEYS else "medium",
+        "weather": best.get("weather") if best.get("weather") in WEATHER_KEYS else "dry",
+    }
     return {
         "defects": defects,
         "has_defect": bool(defects),
         "confidence": round(sum(confs) / len(confs)) if confs else 0,
         "image_quality": ["poor", "fair", "good"][max(qualities)] if qualities else "good",
+        "context": context,
     }
 
 
@@ -77,10 +87,13 @@ def merge_waste_photos(photo_results: list[dict]) -> dict:
         classification = "uncertain"
     scale = max((s for s in scales if s), key=lambda s: SCALE_RANK.get(s, 0), default="none")
     waste_types = [t for t in types if t != "none"]
+    best = max(photo_results, key=lambda r: r.get("confidence", 0))
     return {
         "classification": classification,
         "scale": scale,
         "waste_types": waste_types,
+        "near_water": bool(best.get("near_water", False)),
+        "near_residential": bool(best.get("near_residential", False)),
         "confidence": round(sum(confs) / len(confs)) if confs else 0,
         "image_quality": ["poor", "fair", "good"][max(qualities)] if qualities else "good",
     }
@@ -89,9 +102,6 @@ def merge_waste_photos(photo_results: list[dict]) -> dict:
 @app.post("/api/analyze/road")
 async def analyze_road(
     files: list[UploadFile] = File(...),
-    road_type: str = Form("main_road"),
-    traffic: str = Form("medium"),
-    weather: str = Form("dry"),
 ):
     photos = await read_photos(files)
     photo_results = []
@@ -101,7 +111,8 @@ async def analyze_road(
         except vlm.VLMError as e:
             return JSONResponse(status_code=502, content={"error": f"VLM: {e}"})
     merged = merge_road_photos(photo_results)
-    priority = road_rules.compute_priority(merged["defects"], road_type, traffic, weather)
+    ctx = merged["context"]
+    priority = road_rules.compute_priority(merged["defects"], ctx["road_type"], ctx["traffic_level"], ctx["weather"])
     if merged["confidence"] < 50:
         priority["note"] = "Низкая уверенность: качество фото неудовлетворительное, рекомендуется повторный выезд/пересъёмка."
     return {
@@ -118,18 +129,12 @@ async def analyze_road(
 @app.post("/api/analyze/waste")
 async def analyze_waste(
     files: list[UploadFile] = File(...),
-    text: str = Form(""),
-    lat: float = Form(0.0),
-    lng: float = Form(0.0),
-    near_water: bool = Form(False),
-    near_residential: bool = Form(False),
 ):
     photos = await read_photos(files)
-    prompt = vlm.WASTE_PROMPT.replace("{TEXT}", text.strip() or "—")
     photo_results = []
     for raw in photos:
         try:
-            photo_results.append(vlm.ask(prompt, [raw]))
+            photo_results.append(vlm.ask(vlm.WASTE_PROMPT, [raw]))
         except vlm.VLMError as e:
             return JSONResponse(status_code=502, content={"error": f"VLM: {e}"})
     merged = merge_waste_photos(photo_results)
@@ -139,7 +144,7 @@ async def analyze_waste(
         ]
     else:
         pr = waste_rules.compute_priority(
-            merged["scale"], merged["waste_types"], near_water, near_residential
+            merged["scale"], merged["waste_types"], merged["near_water"], merged["near_residential"]
         )
         priority, score, factors = pr["priority"], pr["score"], pr["factors"]
     if merged["confidence"] < 50:
@@ -149,10 +154,6 @@ async def analyze_waste(
     return {
         "photos": photo_results,
         **merged,
-        "lat": lat,
-        "lng": lng,
-        "near_water": near_water,
-        "near_residential": near_residential,
         "priority": priority,
         "priority_score": score,
         "factors": factors,
