@@ -1,0 +1,183 @@
+"""City Watch AI — MVP.
+
+Один бэкенд, два модуля:
+  POST /api/analyze/road  — кейс 9: дефекты дороги + приоритет ремонта
+  POST /api/analyze/waste — кейс 10: свалка + приоритет уборки
+  POST /api/waste/merge   — кейс 10: слияние повторных отчётов
+"""
+from __future__ import annotations
+
+from pathlib import Path
+
+from fastapi import FastAPI, File, Form, UploadFile
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+
+import road_rules
+import vlm
+import waste_rules
+
+app = FastAPI(title="City Watch AI")
+app.add_middleware(
+    CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"]
+)
+
+MAX_PHOTOS = 3
+QUALITY_RANK = {"poor": 0, "fair": 1, "good": 2}
+SEV_RANK = {"low": 0, "medium": 1, "high": 2}
+
+
+async def read_photos(files: list[UploadFile]) -> list[bytes]:
+    """До MAX_PHOTOS фото -> сырые байты."""
+    out = []
+    for f in files[:MAX_PHOTOS]:
+        out.append(await f.read())
+    return out
+
+
+def merge_road_photos(photo_results: list[dict]) -> dict:
+    """Объединяем результаты по 1-3 фото: дефекты по типам (макс серьёзности),
+    confidence — среднее, качество — худшее."""
+    by_type: dict[str, dict] = {}
+    confs, qualities = [], []
+    for r in photo_results:
+        confs.append(r.get("confidence", 50))
+        qualities.append(QUALITY_RANK.get(r.get("image_quality", "fair"), 1))
+        if r.get("has_defect"):
+            for d in r.get("defects", []):
+                t = d.get("type", "other")
+                if t not in by_type or SEV_RANK.get(d.get("severity", "medium"), 0) > SEV_RANK.get(
+                    by_type[t].get("severity", "medium"), 0
+                ):
+                    by_type[t] = d
+    defects = [d for t, d in by_type.items() if t != "none"]
+    return {
+        "defects": defects,
+        "has_defect": bool(defects),
+        "confidence": round(sum(confs) / len(confs)) if confs else 0,
+        "image_quality": ["poor", "fair", "good"][max(qualities)] if qualities else "good",
+    }
+
+
+def merge_waste_photos(photo_results: list[dict]) -> dict:
+    SCALE_RANK = {"none": 0, "scattered": 1, "small_pile": 2, "medium_pile": 3, "large_pile": 4}
+    classes, scales, types, confs, qualities = [], [], set(), [], []
+    for r in photo_results:
+        classes.append(r.get("classification", "uncertain"))
+        scales.append(r.get("scale", "none"))
+        types.update(r.get("waste_types", []))
+        confs.append(r.get("confidence", 50))
+        qualities.append(QUALITY_RANK.get(r.get("image_quality", "fair"), 1))
+    if "likely_dump" in classes:
+        classification = "likely_dump"
+    elif classes and all(c == "normal_object" for c in classes):
+        classification = "normal_object"
+    else:
+        classification = "uncertain"
+    scale = max((s for s in scales if s), key=lambda s: SCALE_RANK.get(s, 0), default="none")
+    waste_types = [t for t in types if t != "none"]
+    return {
+        "classification": classification,
+        "scale": scale,
+        "waste_types": waste_types,
+        "confidence": round(sum(confs) / len(confs)) if confs else 0,
+        "image_quality": ["poor", "fair", "good"][max(qualities)] if qualities else "good",
+    }
+
+
+@app.post("/api/analyze/road")
+async def analyze_road(
+    files: list[UploadFile] = File(...),
+    road_type: str = Form("main_road"),
+    traffic: str = Form("medium"),
+    weather: str = Form("dry"),
+):
+    photos = await read_photos(files)
+    photo_results = []
+    for raw in photos:
+        try:
+            photo_results.append(vlm.ask(vlm.ROAD_PROMPT, [raw]))
+        except vlm.VLMError as e:
+            return JSONResponse(status_code=502, content={"error": f"VLM: {e}"})
+    merged = merge_road_photos(photo_results)
+    priority = road_rules.compute_priority(merged["defects"], road_type, traffic, weather)
+    if merged["confidence"] < 50:
+        priority["note"] = "Низкая уверенность: качество фото неудовлетворительное, рекомендуется повторный выезд/пересъёмка."
+    return {
+        "photos": photo_results,
+        **merged,
+        "priority": priority["priority"],
+        "priority_score": priority["score"],
+        "factors": priority["factors"],
+        "note": priority.get("note"),
+        "latency_ms": max(p.get("_meta", {}).get("latency_ms", 0) for p in photo_results),
+    }
+
+
+@app.post("/api/analyze/waste")
+async def analyze_waste(
+    files: list[UploadFile] = File(...),
+    text: str = Form(""),
+    lat: float = Form(0.0),
+    lng: float = Form(0.0),
+    near_water: bool = Form(False),
+    near_residential: bool = Form(False),
+):
+    photos = await read_photos(files)
+    prompt = vlm.WASTE_PROMPT.replace("{TEXT}", text.strip() or "—")
+    photo_results = []
+    for raw in photos:
+        try:
+            photo_results.append(vlm.ask(prompt, [raw]))
+        except vlm.VLMError as e:
+            return JSONResponse(status_code=502, content={"error": f"VLM: {e}"})
+    merged = merge_waste_photos(photo_results)
+    if merged["classification"] == "normal_object":
+        priority, score, factors = "none", 0.0, [
+            "нормальный объект (контейнерная площадка / чистая территория) — уборка не требуется"
+        ]
+    else:
+        pr = waste_rules.compute_priority(
+            merged["scale"], merged["waste_types"], near_water, near_residential
+        )
+        priority, score, factors = pr["priority"], pr["score"], pr["factors"]
+    if merged["confidence"] < 50:
+        note = "Низкая уверенность: фото неудовлетворительное, результат — ориентировочный."
+    else:
+        note = None
+    return {
+        "photos": photo_results,
+        **merged,
+        "lat": lat,
+        "lng": lng,
+        "near_water": near_water,
+        "near_residential": near_residential,
+        "priority": priority,
+        "priority_score": score,
+        "factors": factors,
+        "note": note,
+        "latency_ms": max(p.get("_meta", {}).get("latency_ms", 0) for p in photo_results),
+    }
+
+
+@app.post("/api/waste/merge")
+async def waste_merge(payload: dict):
+    reports = payload.get("reports", [])
+    if not reports:
+        return JSONResponse(status_code=400, content={"error": "reports пуст"})
+    events = waste_rules.merge_reports(reports)
+    return {"events": events}
+
+
+# Статика: фронтенд + демо-фото
+FRONTEND_DIR = Path(__file__).resolve().parent.parent / "frontend"
+app.mount("/static", StaticFiles(directory=FRONTEND_DIR), name="static")
+DEMO_DIR = Path(__file__).resolve().parent.parent / "demo"
+if DEMO_DIR.exists():
+    app.mount("/demo", StaticFiles(directory=DEMO_DIR), name="demo")
+
+
+@app.get("/", response_class=HTMLResponse)
+async def index():
+    return (FRONTEND_DIR / "index.html").read_text()
