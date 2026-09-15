@@ -45,7 +45,7 @@ document.querySelectorAll(".tab").forEach((btn) => {
 });
 
 /* ---------- фото (до 3) ---------- */
-function makePhotoManager(inputId, thumbsId, zoneId, demoRow) {
+function makePhotoManager(inputId, thumbsId) {
   const input = document.getElementById(inputId);
   const thumbs = document.getElementById(thumbsId);
   const photos = []; // {file}
@@ -83,18 +83,6 @@ function makePhotoManager(inputId, thumbsId, zoneId, demoRow) {
     input.value = "";
   });
 
-  // демо-фото: подгружаем с сервера как File
-  if (demoRow) {
-    demoRow.querySelectorAll(".chip").forEach((chip) => {
-      chip.addEventListener("click", async () => {
-        const res = await fetch(chip.dataset.demo);
-        if (!res.ok) return;
-        const blob = await res.blob();
-        addFiles([new File([blob], chip.dataset.demo.split("/").pop(), { type: blob.type })]);
-      });
-    });
-  }
-
   return {
     files: () => photos.map((p) => p.file),
     clear: () => {
@@ -104,8 +92,8 @@ function makePhotoManager(inputId, thumbsId, zoneId, demoRow) {
   };
 }
 
-const roadPhotos = makePhotoManager("road-files", "road-thumbs", "road-file-zone", document.querySelector("#tab-road .demo-row"));
-const wastePhotos = makePhotoManager("waste-files", "waste-thumbs", "waste-file-zone", document.querySelector("#tab-waste .demo-row"));
+const roadPhotos = makePhotoManager("road-files", "road-thumbs");
+const wastePhotos = makePhotoManager("waste-files", "waste-thumbs");
 
 /* ---------- рендер результатов ---------- */
 function el(tag, cls, text) {
