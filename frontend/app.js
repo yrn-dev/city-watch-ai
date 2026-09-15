@@ -61,7 +61,8 @@ function makePhotoManager(inputId, thumbsId) {
       const div = document.createElement("div");
       div.className = "thumb";
       const img = document.createElement("img");
-      img.src = URL.createObjectURL(p.file);
+      img.src = p.url || URL.createObjectURL(p.file);
+      p.url = p.url || img.src;
       const rm = document.createElement("button");
       rm.textContent = "✕";
       rm.onclick = (e) => {
@@ -88,8 +89,17 @@ function makePhotoManager(inputId, thumbsId) {
     input.value = "";
   });
 
+  function push(file) {
+    if (photos.length >= 3) return;
+    if (!file.type.startsWith("image/")) return;
+    photos.push({ file: file, url: URL.createObjectURL(file) });
+    render();
+  }
+
   return {
     files: () => photos.map((p) => p.file),
+    srcs: () => photos.map((p) => p.url || URL.createObjectURL(p.file)),
+    push: push,
     clear: () => {
       photos.length = 0;
       render();
@@ -143,6 +153,45 @@ function factorsBlock(factors) {
   return wrap;
 }
 
+/* Что видит ИИ: фото с рамками-детекциями */
+function detectionsBlock(r, srcs) {
+  const lists = r.boxes_per_photo || [];
+  if (!lists.some((b) => b && b.length)) return null;
+  const wrap = el("div", "block");
+  wrap.append(el("h3", null, "Что видит ИИ (рамки — обнаруженные объекты)"));
+  const grid = el("div", "det-grid");
+  lists.forEach((boxes, i) => {
+    if (!srcs[i]) return;
+    const cell = el("div", "det-cell");
+    const rel = el("div", "det-rel");
+    const img = el("img");
+    img.src = srcs[i];
+    rel.append(img);
+    (boxes || []).forEach((b) => {
+      const rect = el("div", "det-rect");
+      rect.style.left = b.x * 100 + "%";
+      rect.style.top = b.y * 100 + "%";
+      rect.style.width = b.w * 100 + "%";
+      rect.style.height = b.h * 100 + "%";
+      if (b.label) rect.append(el("span", "det-lbl", b.label));
+      rel.append(rect);
+    });
+    cell.append(rel);
+    cell.append(
+      el(
+        "div",
+        "det-cap",
+        (boxes || []).length
+          ? (boxes.length + " объект(а): " + boxes.map((b) => b.label).filter(Boolean).join(", "))
+          : "объекты не отмечены",
+      ),
+    );
+    grid.append(cell);
+  });
+  wrap.append(grid);
+  return wrap;
+}
+
 function renderRoadResult(r) {
   const box = document.getElementById("road-result");
   box.innerHTML = "";
@@ -155,6 +204,9 @@ function renderRoadResult(r) {
   );
   v.append(el("span", "icon", r.has_defect ? "🕳" : "✅"), vtext);
   box.append(v);
+
+  const det = detectionsBlock(r, roadPhotos.srcs());
+  if (det) box.append(det);
 
   if (r.priority === "none") {
     box.append(
@@ -201,12 +253,17 @@ function renderWasteResult(r) {
   v.append(el("span", "icon", c.icon), twrap);
   box.append(v);
 
+  const det = detectionsBlock(r, wastePhotos.srcs());
+  if (det) box.append(det);
+
   const db = el("div", "block");
   db.append(el("h3", null, "Характеристики"));
   const row1 = el("div", "defect-item");
   row1.append(el("span", null, "Масштаб:"), el("span", "badge other", SCALE_RU[r.scale] || r.scale));
   const row2 = el("div", "defect-item");
-  row2.append(el("span", null, "Типы отходов:"), el("span", "badge other", (r.waste_types || []).map((w) => WASTE_RU[w] || w).join(", ") || "—"));
+  const hasItems = r.visible_items && r.visible_items.length;
+  const items = hasItems ? r.visible_items : (r.waste_types || []).map((w) => WASTE_RU[w] || w);
+  row2.append(el("span", null, hasItems ? "Что ИИ видит на фото:" : "Типы отходов:"), el("span", "badge other", items.join(", ") || "—"));
   const row3 = el("div", "defect-item");
   row3.append(el("span", null, r.context_source === "manual" ? "Окружение (вручную):" : "Окружение (ИИ):"), el("span", "badge other", [r.near_water && "рядом вода/канал", r.near_residential && "жилая зона"].filter(Boolean).join(", ") || "без чувств. объектов"));
   db.append(row1, row2, row3);

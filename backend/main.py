@@ -18,6 +18,11 @@ import road_rules
 import vlm
 import waste_rules
 
+try:
+    from PIL import Image as _PILImage
+except ImportError:  # PIL — опциональный, нужен только для размеров фото
+    _PILImage = None
+
 
 class NoCacheStaticFiles(StaticFiles):
     """Static files без кэширования (Cloudflare/браузер не держат старое)."""
@@ -108,6 +113,61 @@ def merge_waste_photos(photo_results: list[dict]) -> dict:
     }
 
 
+def _image_size(raw: bytes) -> tuple[int, int]:
+    """Размеры фото в пикселях; (0,0) если не удалось определить."""
+    if _PILImage is None:
+        return 0, 0
+    try:
+        import io
+        with _PILImage.open(io.BytesIO(raw)) as im:
+            return im.size
+    except Exception:  # noqa: BLE001
+        return 0, 0
+
+
+def sanitize_boxes(boxes, width: int = 0, height: int = 0) -> list[dict]:
+    """Нормализуем рамки модели в доли 0.0-1.0.
+    Если координата >1 — считаем пикселями и делим на размер фото.
+    Клампим в допустимый диапазон, до 5 рамок."""
+    out: list[dict] = []
+    if not isinstance(boxes, list):
+        return out
+    for b in boxes:
+        if len(out) >= 5:
+            break
+        if not isinstance(b, dict):
+            continue
+        try:
+            x, y, w, h = float(b.get("x")), float(b.get("y")), float(b.get("w")), float(b.get("h"))
+        except (TypeError, ValueError):
+            continue
+        if width and x > 1: x /= width
+        if height and y > 1: y /= height
+        if width and w > 1: w /= width
+        if height and h > 1: h /= height
+        x = min(max(x, 0.0), 1.0)
+        y = min(max(y, 0.0), 1.0)
+        w = min(max(w, 0.01), 1.0 - x)
+        h = min(max(h, 0.01), 1.0 - y)
+        label = str(b.get("label") or "").strip()[:40]
+        out.append({"label": label, "x": round(x, 4), "y": round(y, 4), "w": round(w, 4), "h": round(h, 4)})
+    return out
+
+
+def _visible_items(raw) -> list[str]:
+    """До 4 конкретных предметов, строки, без дублей."""
+    if not isinstance(raw, list):
+        return []
+    out = []
+    for it in raw:
+        t = str(it).strip()
+        if t and t.lower() != "none" and t not in out:
+            out.append(t[:60])
+            if len(out) >= 4:
+                break
+    return out
+
+
 @app.post("/api/analyze/road")
 async def analyze_road(
     files: list[UploadFile] = File(...),
@@ -137,8 +197,11 @@ async def analyze_road(
     priority = road_rules.compute_priority(merged["defects"], ctx["road_type"], ctx["traffic_level"], ctx["weather"])
     if merged["confidence"] < 50:
         priority["note"] = "Низкая уверенность: качество фото неудовлетворительное, рекомендуется повторный выезд/пересъёмка."
+    sizes = [_image_size(raw) for raw in photos]
+    boxes_per_photo = [sanitize_boxes(p.get("boxes"), *sz) for p, sz in zip(photo_results, sizes)]
     return {
         "photos": photo_results,
+        "boxes_per_photo": boxes_per_photo,
         **merged,
         "context_source": ctx_source,
         "priority": priority["priority"],
@@ -183,8 +246,13 @@ async def analyze_waste(
         note = "Низкая уверенность: фото неудовлетворительное, результат — ориентировочный."
     else:
         note = None
+    sizes = [_image_size(raw) for raw in photos]
+    boxes_per_photo = [sanitize_boxes(p.get("boxes"), *sz) for p, sz in zip(photo_results, sizes)]
+    all_items = [it for p in photo_results for it in (p.get("visible_items") or [])]
     return {
         "photos": photo_results,
+        "boxes_per_photo": boxes_per_photo,
+        "visible_items": _visible_items(all_items),
         **merged,
         "context_source": ctx_source,
         "priority": priority,

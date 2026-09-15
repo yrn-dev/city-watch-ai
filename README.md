@@ -42,6 +42,8 @@ ollama serve   # если не запущен
 > Запуск uvicorn: `--app-dir backend`, потому что модули лежат в backend/.
 > Либо: `cd backend && ../.venv/bin/python -m uvicorn main:app --port 8000`
 
+> Зависимости venv: fastapi, uvicorn, httpx, python-multipart, pillow (нужен для размеров фото — нормализация рамок).
+
 ## Демо-фото (папка demo/)
 
 Оригиналы + размытые копии ("плохое качество"):
