@@ -5,7 +5,7 @@
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>◉</text></svg>" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>City Watch AI — мониторинг дорог и среды</title>
-  <link rel="stylesheet" href="/static/styles.css?v=2" />
+  <link rel="stylesheet" href="/static/styles.css?v=3" />
 </head>
 <body>
   <header class="topbar">
@@ -41,6 +41,40 @@
 
           <p class="hint context-hint">Контекст (тип дороги, трафик, погода) определит ИИ сам по фото.</p>
 
+                    <details class="override">
+            <summary>Ручной контекст (опционально, для демо)</summary>
+            <div class="fields">
+              <div class="field">
+                <label>Тип дороги</label>
+                <select id="road-type-ov">
+                  <option value="">— ИИ —</option>
+                  <option value="main_road">Магистраль</option>
+                  <option value="school_access">У школы</option>
+                  <option value="bridge">Мост</option>
+                  <option value="residential">Двор / внутриквартальная</option>
+                </select>
+              </div>
+              <div class="field">
+                <label>Трафик</label>
+                <select id="road-traffic-ov">
+                  <option value="">— ИИ —</option>
+                  <option value="high">Интенсивный</option>
+                  <option value="medium">Средний</option>
+                  <option value="low">Слабый</option>
+                </select>
+              </div>
+              <div class="field">
+                <label>Погода</label>
+                <select id="road-weather-ov">
+                  <option value="">— ИИ —</option>
+                  <option value="dry">Сухая</option>
+                  <option value="wet">Мокрая</option>
+                  <option value="ice">Лёд / снег</option>
+                </select>
+              </div>
+            </div>
+          </details>
+
           <button class="primary" id="road-analyze">Анализировать</button>
           <div class="status" id="road-status"></div>
         </div>
@@ -69,6 +103,28 @@
 
           <p class="hint context-hint">Окружение (вода, жилая зона) определит ИИ сам по фото.</p>
 
+                    <details class="override">
+            <summary>Ручной контекст (опционально, для демо)</summary>
+            <div class="fields">
+              <div class="field">
+                <label>Рядом вода / канал</label>
+                <select id="waste-water-ov">
+                  <option value="">— ИИ —</option>
+                  <option value="true">Да</option>
+                  <option value="false">Нет</option>
+                </select>
+              </div>
+              <div class="field">
+                <label>Рядом жилая зона</label>
+                <select id="waste-res-ov">
+                  <option value="">— ИИ —</option>
+                  <option value="true">Да</option>
+                  <option value="false">Нет</option>
+                </select>
+              </div>
+            </div>
+          </details>
+
           <button class="primary" id="waste-analyze">Анализировать</button>
           <div class="status" id="waste-status"></div>
         </div>
@@ -95,6 +151,6 @@
     <span>City Watch AI · multimodal AI + правила приоритета · MVP, не production</span>
   </footer>
 
-  <script src="/static/app.js?v=2"></script>
+  <script src="/static/app.js?v=3"></script>
 </body>
 </html>

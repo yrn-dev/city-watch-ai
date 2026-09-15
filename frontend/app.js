@@ -176,7 +176,7 @@ function renderRoadResult(r) {
   if (r.note) box.append(el("div", "note", "⚠ " + r.note));
   if (r.context) {
     const cb = el("div", "block");
-    cb.append(el("h3", null, "Контекст (определён ИИ по фото)"));
+    cb.append(el("h3", null, r.context_source === "manual" ? "Контекст (задан вручную)" : "Контекст (определён ИИ по фото)"));
     const c = el("div", "factor-item");
     c.textContent = [CTX_RU.road_type[r.context.road_type], CTX_RU.traffic[r.context.traffic_level], CTX_RU.weather[r.context.weather]]
       .filter(Boolean)
@@ -208,7 +208,7 @@ function renderWasteResult(r) {
   const row2 = el("div", "defect-item");
   row2.append(el("span", null, "Типы отходов:"), el("span", "badge other", (r.waste_types || []).map((w) => WASTE_RU[w] || w).join(", ") || "—"));
   const row3 = el("div", "defect-item");
-  row3.append(el("span", null, "Окружение (ИИ):"), el("span", "badge other", [r.near_water && "рядом вода/канал", r.near_residential && "жилая зона"].filter(Boolean).join(", ") || "без чувств. объектов"));
+  row3.append(el("span", null, r.context_source === "manual" ? "Окружение (вручную):" : "Окружение (ИИ):"), el("span", "badge other", [r.near_water && "рядом вода/канал", r.near_residential && "жилая зона"].filter(Boolean).join(", ") || "без чувств. объектов"));
   db.append(row1, row2, row3);
   box.append(db);
 
@@ -234,6 +234,12 @@ async function analyzeRoad() {
   status.textContent = "Анализируем… (обычно 2–6 сек)";
   const fd = new FormData();
   files.forEach((f) => fd.append("files", f));
+  const rt = document.getElementById("road-type-ov").value;
+  const tf = document.getElementById("road-traffic-ov").value;
+  const wt = document.getElementById("road-weather-ov").value;
+  if (rt) fd.append("road_type", rt);
+  if (tf) fd.append("traffic", tf);
+  if (wt) fd.append("weather", wt);
   try {
     const res = await fetch("/api/analyze/road", { method: "POST", body: fd });
     const data = await res.json();
@@ -262,6 +268,10 @@ async function analyzeWaste() {
   status.textContent = "Анализируем… (обычно 2–6 сек)";
   const fd = new FormData();
   files.forEach((f) => fd.append("files", f));
+  const nw = document.getElementById("waste-water-ov").value;
+  const nr = document.getElementById("waste-res-ov").value;
+  if (nw) fd.append("near_water", nw);
+  if (nr) fd.append("near_residential", nr);
   try {
     const res = await fetch("/api/analyze/waste", { method: "POST", body: fd });
     const data = await res.json();

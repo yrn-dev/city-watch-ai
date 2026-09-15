@@ -115,6 +115,24 @@ main { padding: 24px 28px 60px; max-width: 1200px; margin: 0 auto; }
   cursor: pointer; line-height: 1;
 }
 
+.context-hint { margin-top: 12px; }
+
+.override {
+  margin-top: 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel2);
+  padding: 8px 12px;
+}
+.override summary {
+  cursor: pointer;
+  font-size: 13px;
+  color: var(--muted);
+  user-select: none;
+}
+.override summary:hover { color: var(--text); }
+.override .fields { margin-top: 10px; }
+
 .fields { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 14px; }
 .field { display: flex; flex-direction: column; gap: 5px; }
 .field.full { grid-column: 1 / -1; }

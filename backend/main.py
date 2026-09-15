@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from fastapi import FastAPI, File, UploadFile
+from fastapi import FastAPI, File, Form, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -111,6 +111,9 @@ def merge_waste_photos(photo_results: list[dict]) -> dict:
 @app.post("/api/analyze/road")
 async def analyze_road(
     files: list[UploadFile] = File(...),
+    road_type: str = Form(""),
+    traffic: str = Form(""),
+    weather: str = Form(""),
 ):
     photos = await read_photos(files)
     photo_results = []
@@ -121,12 +124,23 @@ async def analyze_road(
             return JSONResponse(status_code=502, content={"error": f"VLM: {e}"})
     merged = merge_road_photos(photo_results)
     ctx = merged["context"]
+    ctx_source = "ai"
+    if road_type in ROAD_CONTEXT_KEYS:
+        ctx["road_type"] = road_type
+        ctx_source = "manual"
+    if traffic in TRAFFIC_KEYS:
+        ctx["traffic_level"] = traffic
+        ctx_source = "manual"
+    if weather in WEATHER_KEYS:
+        ctx["weather"] = weather
+        ctx_source = "manual"
     priority = road_rules.compute_priority(merged["defects"], ctx["road_type"], ctx["traffic_level"], ctx["weather"])
     if merged["confidence"] < 50:
         priority["note"] = "Низкая уверенность: качество фото неудовлетворительное, рекомендуется повторный выезд/пересъёмка."
     return {
         "photos": photo_results,
         **merged,
+        "context_source": ctx_source,
         "priority": priority["priority"],
         "priority_score": priority["score"],
         "factors": priority["factors"],
@@ -138,6 +152,8 @@ async def analyze_road(
 @app.post("/api/analyze/waste")
 async def analyze_waste(
     files: list[UploadFile] = File(...),
+    near_water: str = Form(""),
+    near_residential: str = Form(""),
 ):
     photos = await read_photos(files)
     photo_results = []
@@ -147,6 +163,13 @@ async def analyze_waste(
         except vlm.VLMError as e:
             return JSONResponse(status_code=502, content={"error": f"VLM: {e}"})
     merged = merge_waste_photos(photo_results)
+    ctx_source = "ai"
+    if near_water in ("true", "false"):
+        merged["near_water"] = near_water == "true"
+        ctx_source = "manual"
+    if near_residential in ("true", "false"):
+        merged["near_residential"] = near_residential == "true"
+        ctx_source = "manual"
     if merged["classification"] == "normal_object":
         priority, score, factors = "none", 0.0, [
             "нормальный объект (контейнерная площадка / чистая территория) — уборка не требуется"
@@ -163,6 +186,7 @@ async def analyze_waste(
     return {
         "photos": photo_results,
         **merged,
+        "context_source": ctx_source,
         "priority": priority,
         "priority_score": score,
         "factors": factors,
