@@ -18,6 +18,15 @@ import road_rules
 import vlm
 import waste_rules
 
+
+class NoCacheStaticFiles(StaticFiles):
+    """Static files без кэширования (Cloudflare/браузер не держат старое)."""
+
+    async def get_response(self, path, scope):
+        response = await super().get_response(path, scope)
+        response.headers["Cache-Control"] = "no-store, max-age=0"
+        return response
+
 app = FastAPI(title="City Watch AI")
 app.add_middleware(
     CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"]
@@ -173,12 +182,13 @@ async def waste_merge(payload: dict):
 
 # Статика: фронтенд + демо-фото
 FRONTEND_DIR = Path(__file__).resolve().parent.parent / "frontend"
-app.mount("/static", StaticFiles(directory=FRONTEND_DIR), name="static")
+app.mount("/static", NoCacheStaticFiles(directory=FRONTEND_DIR), name="static")
 DEMO_DIR = Path(__file__).resolve().parent.parent / "demo"
 if DEMO_DIR.exists():
-    app.mount("/demo", StaticFiles(directory=DEMO_DIR), name="demo")
+    app.mount("/demo", NoCacheStaticFiles(directory=DEMO_DIR), name="demo")
 
 
 @app.get("/", response_class=HTMLResponse)
 async def index():
-    return (FRONTEND_DIR / "index.html").read_text()
+    html = (FRONTEND_DIR / "index.html").read_text()
+    return HTMLResponse(html, headers={"Cache-Control": "no-store, max-age=0"})

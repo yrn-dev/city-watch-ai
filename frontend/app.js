@@ -187,7 +187,7 @@ function renderRoadResult(r) {
   box.append(confBlock(r.confidence, r.image_quality));
   box.append(priorityBanner(r.priority, r.priority_score));
   box.append(factorsBlock(r.factors));
-  box.append(el("div", "meta-line", "модель: " + "gemma4:31b-cloud · " + r.latency_ms + " мс · фото: " + r.photos.length));
+  box.append(el("div", "meta-line", "multimodal AI · " + r.latency_ms + " мс · фото: " + r.photos.length));
 }
 
 function renderWasteResult(r) {
@@ -216,7 +216,7 @@ function renderWasteResult(r) {
   box.append(confBlock(r.confidence, r.image_quality));
   box.append(priorityBanner(r.priority, r.priority_score));
   box.append(factorsBlock(r.factors));
-  box.append(el("div", "meta-line", "gemma4:31b-cloud · " + r.latency_ms + " мс · фото: " + r.photos.length));
+  box.append(el("div", "meta-line", "multimodal AI · " + r.latency_ms + " мс · фото: " + r.photos.length));
 }
 
 /* ---------- анализ ---------- */
