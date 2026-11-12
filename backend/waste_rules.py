@@ -94,6 +94,7 @@ def merge_reports(reports: list[dict]) -> list[dict]:
 
     for rep in reports:
         lat, lng = float(rep.get("lat", 0)), float(rep.get("lng", 0))
+        rtype = rep.get("waste_type")
         placed = False
         for ev in events:
             d = haversine_m(lat, lng, ev["centroid"][0], ev["centroid"][1])
@@ -103,6 +104,10 @@ def merge_reports(reports: list[dict]) -> list[dict]:
                 first = _parse_dt(ev["first_at"])
                 if first:
                     days_ok = abs((dt - first).days) <= MERGE_MAX_DAYS
+            if d <= MERGE_MAX_METERS and days_ok and not _types_compatible(rtype, ev):
+                # Рядом, но другой тип отходов — это другая свалка (защита от переобъединения)
+                rep["_near_other"] = (ev, d)
+                continue
             if d <= MERGE_MAX_METERS and days_ok:
                 ev["reports"].append(rep)
                 # centroid = среднее
@@ -122,28 +127,52 @@ def merge_reports(reports: list[dict]) -> list[dict]:
                 }
             )
 
-    # Обяснения
+    # Объяснения
     for ev in events:
         reps = ev["reports"]
         if len(reps) > 1:
-            lats = [float(r.get("lat", 0)) for r in reps]
-            lngs = [float(r.get("lng", 0)) for r in reps]
             max_d = max(
-                haversine_m(a, b, ev["centroid"][0], ev["centroid"][1])
-                for a in lats
-                for b in lngs
+                haversine_m(float(a.get("lat", 0)), float(a.get("lng", 0)), float(b.get("lat", 0)), float(b.get("lng", 0)))
+                for i, a in enumerate(reps)
+                for b in reps[i + 1 :]
             )
             parts = [
                 f"{len(reps)} отчёта",
-                f"точки в пределах {int(max_d)} м друг от друга",
+                f"точки в пределах {int(round(max_d))} м друг от друга",
                 f"время: {reps[0].get('created_at', '?')} … {reps[-1].get('created_at', '?')}",
             ]
+            types = _main_types(ev)
+            if types:
+                parts.append("тип отходов совпадает: " + ", ".join(WASTE_RU[t][0] for t in types if t in WASTE_RU))
             if all(r.get("near_water") for r in reps):
                 parts.append("общий фактор: рядом вода")
             if all(r.get("near_residential") for r in reps):
                 parts.append("общий фактор: жилая зона")
             ev["explanation"] = "Слиты в одно событие: " + ", ".join(parts) + "."
+        elif reps[0].get("_near_other"):
+            other, d = reps[0]["_near_other"]
+            mine = WASTE_RU.get(reps[0].get("waste_type"), (reps[0].get("waste_type"),))[0]
+            theirs = ", ".join(WASTE_RU[t][0] for t in _main_types(other) if t in WASTE_RU)
+            ev["explanation"] = (
+                f"Оставлен отдельным: рядом ({int(round(d))} м) есть отчёт {other['reports'][0].get('id')}, "
+                f"но тип отходов другой ({mine} ≠ {theirs}) — это другая свалка."
+            )
         else:
             ev["explanation"] = "Оставлен отдельным событием (нет близких отчётов)."
         ev["report_ids"] = [r.get("id") for r in reps]
+        for r in reps:
+            r.pop("_near_other", None)
     return events
+
+
+def _main_types(ev: dict) -> set[str]:
+    """Конкретные типы отходов события ("смешанные" не считаются — совместимы с любым)."""
+    return {r.get("waste_type") for r in ev["reports"] if r.get("waste_type") and r.get("waste_type") != "mixed"}
+
+
+def _types_compatible(rtype: str | None, ev: dict) -> bool:
+    """Тип не указан или «смешанные» — совместим; иначе должен совпасть с типом события."""
+    if not rtype or rtype == "mixed":
+        return True
+    types = _main_types(ev)
+    return not types or rtype in types

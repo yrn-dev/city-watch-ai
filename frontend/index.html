@@ -2,50 +2,76 @@
 <html lang="ru">
 <head>
   <meta charset="UTF-8" />
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>◉</text></svg>" />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='9' fill='%23111827'/><circle cx='16' cy='16' r='6' fill='none' stroke='white' stroke-width='2.5'/><circle cx='16' cy='16' r='2' fill='%233b82f6'/></svg>" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>City Watch AI — мониторинг дорог и среды</title>
-  <link rel="stylesheet" href="/static/styles.css?v=5" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Manrope:wght@600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/styles.css?v=6" />
 </head>
 <body>
   <header class="topbar">
-    <div class="brand">
-      <span class="logo">◉</span>
-      <div>
-        <h1>City Watch AI</h1>
-        <p>автоматический мониторинг дорог и среды · HackAlem AI</p>
+    <div class="topbar-in">
+      <div class="brand">
+        <span class="logo" aria-hidden="true">
+          <svg viewBox="0 0 32 32"><rect width="32" height="32" rx="9" fill="currentColor"/><circle cx="16" cy="16" r="6.5" fill="none" stroke="#fff" stroke-width="2.4"/><circle cx="16" cy="16" r="2.2" fill="#60a5fa"/></svg>
+        </span>
+        <div>
+          <h1>City Watch AI</h1>
+          <p>мониторинг дорог и среды · HackAlem AI</p>
+        </div>
       </div>
+      <nav class="tabs" role="tablist">
+        <span class="tab-ind" aria-hidden="true"></span>
+        <button class="tab active" data-tab="road" role="tab">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3 4 21M16 3l4 18M12 5v2M12 11v2M12 17v2"/></svg>
+          Дороги <span class="case-badge">9</span>
+        </button>
+        <button class="tab" data-tab="waste" role="tab">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>
+          Свалки <span class="case-badge">10</span>
+        </button>
+        <a class="tab-link" href="https://smetacheck.alaid.workers.dev/" title="СверкаСмет">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg>
+          Сметы
+          <svg class="ext" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8"/></svg>
+        </a>
+      </nav>
     </div>
-    <nav class="tabs">
-      <button class="tab active" data-tab="road">🛣 Дороги <span class="case-badge">кейс 9</span></button>
-      <button class="tab" data-tab="waste">🗑 Свалки <span class="case-badge">кейс 10</span></button>
-    </nav>
   </header>
 
   <main>
     <!-- ============ КЕЙС 9: ДОРОГИ ============ -->
     <section id="tab-road" class="tab-panel active">
+      <div class="intro">
+        <span class="eyebrow">Кейс 9 · дорожное покрытие</span>
+        <h2>Ямы, трещины и износ — по фотографии</h2>
+        <p>Загрузите 1–3 фото участка дороги — остальное определит ИИ: дефекты, контекст и приоритет ремонта.</p>
+      </div>
+
       <div class="layout">
         <div class="card form-card">
-          <h2>Анализ фото дороги</h2>
-          <p class="hint">Загрузите 1–3 фото участка дороги — остальное определит ИИ.</p>
+          <div class="step"><span class="step-n">1</span>Фото участка</div>
 
           <label class="file-zone" id="road-file-zone">
             <input type="file" id="road-files" accept="image/*" multiple hidden />
             <div class="file-inner">
-              <span class="plus">＋</span>
-              <span>Нажмите, чтобы добавить фото (до 3)</span>
+              <span class="plus"><svg viewBox="0 0 24 24"><path d="M12 16V4M7 9l5-5 5 5M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg></span>
+              <span class="file-t">Перетащите или выберите фото</span>
+              <span class="file-s">JPG, PNG · <span class="count">0</span> из 3</span>
             </div>
           </label>
           <div class="thumbs" id="road-thumbs"></div>
 
-          <p class="hint context-hint">Контекст (тип дороги, трафик, погода) определит ИИ сам по фото.</p>
+          <div class="step"><span class="step-n">2</span>Контекст</div>
+          <p class="hint context-hint">Тип дороги, трафик и погоду ИИ определит сам по фото.</p>
 
-                    <details class="override">
-            <summary>Ручной контекст (опционально, для демо)</summary>
+          <details class="override">
+            <summary>Задать вручную <span>опционально, для демо</span></summary>
             <div class="fields">
               <div class="field">
-                <label>Тип дороги</label>
+                <label for="road-type-ov">Тип дороги</label>
                 <select id="road-type-ov">
                   <option value="">— ИИ —</option>
                   <option value="main_road">Магистраль</option>
@@ -55,7 +81,7 @@
                 </select>
               </div>
               <div class="field">
-                <label>Трафик</label>
+                <label for="road-traffic-ov">Трафик</label>
                 <select id="road-traffic-ov">
                   <option value="">— ИИ —</option>
                   <option value="high">Интенсивный</option>
@@ -63,8 +89,8 @@
                   <option value="low">Слабый</option>
                 </select>
               </div>
-              <div class="field">
-                <label>Погода</label>
+              <div class="field full">
+                <label for="road-weather-ov">Погода</label>
                 <select id="road-weather-ov">
                   <option value="">— ИИ —</option>
                   <option value="dry">Сухая</option>
@@ -75,39 +101,53 @@
             </div>
           </details>
 
-          <button class="primary" id="road-analyze">Анализировать</button>
+          <button class="primary" id="road-analyze"><span>Анализировать</span></button>
           <div class="status" id="road-status"></div>
         </div>
 
         <div class="card result-card" id="road-result">
-          <div class="empty">Результат появится здесь после анализа</div>
+          <div class="empty">
+            <svg viewBox="0 0 120 90" aria-hidden="true"><rect x="10" y="10" width="100" height="70" rx="10"/><path d="M10 62l28-22 22 16 16-12 34 26"/><circle cx="84" cy="30" r="7"/><path class="empty-scan" d="M14 24h92"/></svg>
+            <div class="empty-t">Здесь появится результат</div>
+            <div class="empty-s">Добавьте фото слева и нажмите «Анализировать»</div>
+          </div>
         </div>
       </div>
     </section>
 
     <!-- ============ КЕЙС 10: СВАЛКИ ============ -->
     <section id="tab-waste" class="tab-panel">
+      <div class="intro">
+        <span class="eyebrow">Кейс 10 · несанкционированные свалки</span>
+        <h2>Свалка или нормальный объект?</h2>
+        <p>Загрузите 1–3 фото территории — остальное определит ИИ: масштаб, что лежит, окружение и приоритет уборки.</p>
+      </div>
+
       <div class="layout">
         <div class="card form-card">
-          <h2>Анализ фото территории</h2>
-          <p class="hint">Загрузите 1–3 фото территории — остальное определит ИИ.</p>
+          <div class="step"><span class="step-n">1</span>Фото территории</div>
 
           <label class="file-zone" id="waste-file-zone">
             <input type="file" id="waste-files" accept="image/*" multiple hidden />
             <div class="file-inner">
-              <span class="plus">＋</span>
-              <span>Нажмите, чтобы добавить фото (до 3)</span>
+              <span class="plus"><svg viewBox="0 0 24 24"><path d="M12 16V4M7 9l5-5 5 5M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg></span>
+              <span class="file-t">Перетащите или выберите фото</span>
+              <span class="file-s">JPG, PNG · <span class="count">0</span> из 3</span>
             </div>
           </label>
           <div class="thumbs" id="waste-thumbs"></div>
 
-          <p class="hint context-hint">Окружение (вода, жилая зона) определит ИИ сам по фото.</p>
+          <div class="step"><span class="step-n">2</span>Текст обращения <span class="step-opt">необязательно</span></div>
+          <textarea id="waste-text" class="report-text" rows="3" maxlength="1000" placeholder="Например: возле канала на Абая третий день лежит большая куча мешков и бутылок"></textarea>
 
-                    <details class="override">
-            <summary>Ручной контекст (опционально, для демо)</summary>
+          <div class="step"><span class="step-n">3</span>Окружение</div>
+          <p class="hint context-hint">Близость воды и жилой зоны ИИ определит сам по фото.</p>
+
+          <details class="override">
+            <summary>Задать вручную <span>опционально, для демо</span></summary>
             <div class="fields">
               <div class="field">
-                <label>Рядом вода / канал</label>
+                <label for="waste-water-ov">Рядом вода / канал</label>
                 <select id="waste-water-ov">
                   <option value="">— ИИ —</option>
                   <option value="true">Да</option>
@@ -115,7 +155,7 @@
                 </select>
               </div>
               <div class="field">
-                <label>Рядом жилая зона</label>
+                <label for="waste-res-ov">Рядом жилая зона</label>
                 <select id="waste-res-ov">
                   <option value="">— ИИ —</option>
                   <option value="true">Да</option>
@@ -125,23 +165,32 @@
             </div>
           </details>
 
-          <button class="primary" id="waste-analyze">Анализировать</button>
+          <button class="primary" id="waste-analyze"><span>Анализировать</span></button>
           <div class="status" id="waste-status"></div>
         </div>
 
         <div class="card result-card" id="waste-result">
-          <div class="empty">Результат появится здесь после анализа</div>
+          <div class="empty">
+            <svg viewBox="0 0 120 90" aria-hidden="true"><rect x="10" y="10" width="100" height="70" rx="10"/><path d="M10 62l28-22 22 16 16-12 34 26"/><circle cx="84" cy="30" r="7"/><path class="empty-scan" d="M14 24h92"/></svg>
+            <div class="empty-t">Здесь появится результат</div>
+            <div class="empty-s">Добавьте фото слева и нажмите «Анализировать»</div>
+          </div>
         </div>
       </div>
 
       <!-- Слияние отчётов -->
       <div class="card merge-card">
-        <h2>Объединение повторных отчётов</h2>
-        <p class="hint">
-          Система склеивает сообщения об одном месте (близкие координаты + близкое время)
-          в одно событие, а дальние точки оставляет отдельными.
-        </p>
-        <button class="primary" id="waste-merge-btn">Продемонстрировать слияние</button>
+        <div class="merge-head">
+          <div>
+            <span class="eyebrow">Дубликаты</span>
+            <h2>Объединение повторных отчётов</h2>
+            <p class="hint">
+              Система склеивает сообщения об одном месте (близкие координаты + близкое время)
+              в одно событие, а дальние точки оставляет отдельными.
+            </p>
+          </div>
+          <button class="secondary" id="waste-merge-btn">Продемонстрировать слияние</button>
+        </div>
         <div class="merge-out" id="waste-merge-out"></div>
       </div>
     </section>
@@ -151,6 +200,6 @@
     <span>City Watch AI · multimodal AI + правила приоритета · MVP, не production</span>
   </footer>
 
-  <script src="/static/app.js?v=5"></script>
+  <script src="/static/app.js?v=6"></script>
 </body>
 </html>

@@ -212,11 +212,39 @@ async def analyze_road(
     }
 
 
+def analyze_report_text(text: str) -> dict | None:
+    """Кейс 10: разбор текста обращения. None — текста нет или модель не ответила
+    (анализ фото при этом не падает)."""
+    text = (text or "").strip()[:1000]
+    if not text:
+        return None
+    try:
+        r = vlm.ask(vlm.TEXT_PROMPT + text, [])
+    except vlm.VLMError:
+        return None
+    lower = text.lower()
+    keywords = [str(k).strip()[:60] for k in (r.get("keywords") or []) if str(k).strip()]
+    scale = r.get("scale_hint")
+    return {
+        "text": text,
+        "mentions_waste": r.get("mentions_waste") if isinstance(r.get("mentions_waste"), bool) else None,
+        "waste_types": [t for t in (r.get("waste_types") or []) if t in waste_rules.WASTE_RU and t != "none"],
+        "scale_hint": scale if scale in waste_rules.SCALE_RU else "none",
+        "near_water": r.get("near_water") is True,
+        "near_residential": r.get("near_residential") is True,
+        # только фразы, которые реально есть в тексте — модель не должна их выдумывать
+        "keywords": [k for k in keywords if k.lower() in lower][:5],
+        "summary": str(r.get("summary") or "")[:300],
+        "latency_ms": r.get("_meta", {}).get("latency_ms", 0),
+    }
+
+
 @app.post("/api/analyze/waste")
 async def analyze_waste(
     files: list[UploadFile] = File(...),
     near_water: str = Form(""),
     near_residential: str = Form(""),
+    text: str = Form(""),
 ):
     photos = await read_photos(files)
     photo_results = []
@@ -226,7 +254,21 @@ async def analyze_waste(
         except vlm.VLMError as e:
             return JSONResponse(status_code=502, content={"error": f"VLM: {e}"})
     merged = merge_waste_photos(photo_results)
+    text_analysis = analyze_report_text(text)
+    text_factors: list[str] = []
     ctx_source = "ai"
+    if text_analysis:
+        # Текст дополняет фото: окружение, которое не попало в кадр, и типы отходов
+        if text_analysis["near_water"] and not merged["near_water"]:
+            merged["near_water"] = True
+            text_factors.append("вода/канал упомянуты в тексте обращения")
+        if text_analysis["near_residential"] and not merged["near_residential"]:
+            merged["near_residential"] = True
+            text_factors.append("жилая зона упомянута в тексте обращения")
+        extra = [t for t in text_analysis["waste_types"] if t not in merged["waste_types"]]
+        if extra and merged["classification"] != "normal_object":
+            merged["waste_types"] += extra
+            text_factors.append("типы отходов из текста: " + ", ".join(waste_rules.WASTE_RU[t][0] for t in extra))
     if near_water in ("true", "false"):
         merged["near_water"] = near_water == "true"
         ctx_source = "manual"
@@ -241,11 +283,17 @@ async def analyze_waste(
         pr = waste_rules.compute_priority(
             merged["scale"], merged["waste_types"], merged["near_water"], merged["near_residential"]
         )
-        priority, score, factors = pr["priority"], pr["score"], pr["factors"]
+        priority, score, factors = pr["priority"], pr["score"], pr["factors"] + text_factors
+    notes = []
     if merged["confidence"] < 50:
-        note = "Низкая уверенность: фото неудовлетворительное, результат — ориентировочный."
-    else:
-        note = None
+        notes.append("Низкая уверенность: фото неудовлетворительное, результат — ориентировочный.")
+    if text_analysis:
+        says_waste = text_analysis["mentions_waste"]
+        if says_waste and merged["classification"] == "normal_object":
+            notes.append("Текст сообщает о мусоре, а на фото его не видно — рекомендуется выездная проверка.")
+        elif says_waste is False and merged["classification"] == "likely_dump":
+            notes.append("На фото вероятная свалка, но текст обращения о мусоре не говорит — сверьте обращение.")
+    note = " ".join(notes) or None
     sizes = [_image_size(raw) for raw in photos]
     boxes_per_photo = [sanitize_boxes(p.get("boxes"), *sz) for p, sz in zip(photo_results, sizes)]
     all_items = [it for p in photo_results for it in (p.get("visible_items") or [])]
@@ -253,6 +301,7 @@ async def analyze_waste(
         "photos": photo_results,
         "boxes_per_photo": boxes_per_photo,
         "visible_items": _visible_items(all_items),
+        "text_analysis": text_analysis,
         **merged,
         "context_source": ctx_source,
         "priority": priority,

@@ -19,6 +19,8 @@ SEV_RU = {"low": "низкая", "medium": "средняя", "high": "высок
 BASE_SCORE = {"pothole": 2.5, "crack": 1.5, "erosion": 1.5, "other": 1.0}
 # Множитель по серьёзности
 SEV_MULT = {"low": 0.5, "medium": 1.0, "high": 1.4}
+# Надбавка за каждый дополнительный дефект (сверх самого опасного)
+EXTRA_DEFECT = 0.5
 # Контекст: тип дороги (вклад, подпись)
 ROAD_CONTEXT = {
     "main_road": (2.0, "магистральная дорога"),
@@ -38,12 +40,23 @@ def compute_priority(defects: list[dict], road_type: str, traffic: str, weather:
     if not defects:
         return {"priority": "none", "score": 0.0, "factors": ["дефекты не обнаружены"]}
 
-    for d in defects:
+    # Основу даёт самый опасный дефект; остальные — небольшая надбавка.
+    # Иначе сумма нескольких дефектов перебивает контекст (двор ≈ магистраль).
+    def _weight(d: dict) -> float:
+        return BASE_SCORE.get(d.get("type", "other"), 1.0) * SEV_MULT.get(d.get("severity", "medium"), 1.0)
+
+    ranked = sorted(defects, key=_weight, reverse=True)
+    for i, d in enumerate(ranked):
         t = d.get("type", "other")
         s = d.get("severity", "medium")
-        add = BASE_SCORE.get(t, 1.0) * SEV_MULT.get(s, 1.0)
+        label = f"{TYPE_RU.get(t, 'дефект')}: серьёзность {SEV_RU.get(s, 'средняя')}"
+        if i == 0:
+            add = _weight(d)
+            factors.append(f"{label} — самый опасный дефект (+{add:.1f})")
+        else:
+            add = EXTRA_DEFECT
+            factors.append(f"ещё дефект — {label} (+{add:.1f})")
         score += add
-        factors.append(f"{TYPE_RU.get(t, 'дефект')}: серьёзность {SEV_RU.get(s, 'средняя')} (+{add:.1f})")
 
     r_add, r_label = ROAD_CONTEXT.get(road_type, (0.0, None))
     score += r_add
