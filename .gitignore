@@ -1,4 +1,16 @@
+# Python
 .venv/
 __pycache__/
 *.pyc
-server.log
+*.pyo
+
+# Секреты и локальная конфигурация
+.env
+
+# Логи
+*.log
+
+# ОС / редактор
+.DS_Store
+.idea/
+.vscode/
