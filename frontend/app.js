@@ -231,6 +231,17 @@ function showLoading(box, srcs) {
   box.append(l);
 }
 
+async function readJson(res) {
+  // Безопасный парсинг: если сервер вернул не JSON (HTML-страница ошибки от
+  // Cloudflare/прокси), не падаем с "Unexpected token '<'", а даём понятный текст
+  const text = await res.text();
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw new Error(`Сервер вернул не JSON (HTTP ${res.status}). Попробуйте ещё раз.`);
+  }
+}
+
 function showError(box, msg) {
   box.innerHTML = EMPTY_HTML;
   const e = box.querySelector(".empty");
@@ -506,7 +517,7 @@ async function analyzeRoad() {
   if (wt) fd.append("weather", wt);
   try {
     const res = await fetch("/api/analyze/road", { method: "POST", body: fd });
-    const data = await res.json();
+    const data = await readJson(res);
     if (!res.ok) throw new Error(data.error || res.statusText);
     renderRoadResult(data);
     status.textContent = "Готово.";
@@ -546,7 +557,7 @@ async function analyzeWaste() {
   if (txt) fd.append("text", txt);
   try {
     const res = await fetch("/api/analyze/waste", { method: "POST", body: fd });
-    const data = await res.json();
+    const data = await readJson(res);
     if (!res.ok) throw new Error(data.error || res.statusText);
     renderWasteResult(data);
     status.textContent = "Готово.";
@@ -638,7 +649,7 @@ async function demoMerge() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ reports: DEMO_REPORTS }),
     });
-    const data = await res.json();
+    const data = await readJson(res);
     if (!res.ok) throw new Error(data.error);
     out.innerHTML = "";
     out.append(mergeMap(data.events));

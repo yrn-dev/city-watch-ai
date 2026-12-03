@@ -168,6 +168,16 @@ def _visible_items(raw) -> list[str]:
     return out
 
 
+def vlm_error_response(e: vlm.VLMError) -> JSONResponse:
+    """Ответ клиенту при ошибке VLM. Статус 424, а не 502: Cloudflare подменяет
+    тело 5xx-ответов origin своей страницей ошибки, и браузер получает HTML
+    вместо JSON (фронт падает на res.json())."""
+    msg = str(e)
+    if len(msg) > 300:
+        msg = msg[:300] + "…"
+    return JSONResponse(status_code=424, content={"error": f"ИИ-модель недоступна: {msg}"})
+
+
 @app.post("/api/analyze/road")
 async def analyze_road(
     files: list[UploadFile] = File(...),
@@ -181,7 +191,7 @@ async def analyze_road(
         try:
             photo_results.append(vlm.ask(vlm.ROAD_PROMPT, [raw]))
         except vlm.VLMError as e:
-            return JSONResponse(status_code=502, content={"error": f"VLM: {e}"})
+            return vlm_error_response(e)
     merged = merge_road_photos(photo_results)
     ctx = merged["context"]
     ctx_source = "ai"
@@ -252,7 +262,7 @@ async def analyze_waste(
         try:
             photo_results.append(vlm.ask(vlm.WASTE_PROMPT, [raw]))
         except vlm.VLMError as e:
-            return JSONResponse(status_code=502, content={"error": f"VLM: {e}"})
+            return vlm_error_response(e)
     merged = merge_waste_photos(photo_results)
     text_analysis = analyze_report_text(text)
     text_factors: list[str] = []

@@ -1,4 +1,4 @@
-"""Общий слой обращения к VLM (gemma4:31b-cloud через Ollama).
+"""Общий слой обращения к VLM (gemma4 через alem.ai API, OpenAI-совместимый формат).
 
 Модель — «глаза». Мы просим строгий JSON, чтобы дальше спокойно
 гнать данные в правила приоритета.
@@ -7,13 +7,34 @@ from __future__ import annotations
 
 import base64
 import json
+import os
 import re
 import time
+from pathlib import Path
 
 import httpx
 
-OLLAMA_URL = "http://localhost:11434/api/chat"
-MODEL = "gemma4:31b-cloud"
+BASE = Path(__file__).resolve().parent
+
+
+def _load_env() -> None:
+    """Читает .env в корне проекта, не затирая уже заданные переменные."""
+    env = BASE.parent / ".env"
+    if not env.exists():
+        return
+    for line in env.read_text().splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        k, v = line.split("=", 1)
+        os.environ.setdefault(k.strip(), v.strip().strip('"').strip("'"))
+
+
+_load_env()
+
+ALEM_URL = os.environ.get("ALEM_LLM_URL", "https://llm.alem.ai/v1").rstrip("/") + "/chat/completions"
+ALEM_KEY = os.environ.get("ALEM_LLM_KEY", "")
+MODEL = os.environ.get("ALEM_LLM_MODEL", "gemma4")
 TIMEOUT = 120
 TEMPERATURE = 0.2
 
@@ -22,12 +43,22 @@ class VLMError(RuntimeError):
     pass
 
 
-def _b64(path_or_bytes) -> str:
-    """Принимает путь к файлу (str) или сырые байты (bytes) -> base64."""
+def _b64(path_or_bytes) -> tuple[str, str]:
+    """Принимает путь к файлу (str) или сырые байты (bytes) -> (mime, base64)."""
     if isinstance(path_or_bytes, (bytes, bytearray)):
-        return base64.b64encode(bytes(path_or_bytes)).decode()
-    with open(str(path_or_bytes), "rb") as f:
-        return base64.b64encode(f.read()).decode()
+        raw = bytes(path_or_bytes)
+    else:
+        with open(str(path_or_bytes), "rb") as f:
+            raw = f.read()
+    if raw.startswith(b"\x89PNG"):
+        mime = "image/png"
+    elif raw.startswith(b"GIF8"):
+        mime = "image/gif"
+    elif raw[:4] == b"RIFF" and raw[8:12] == b"WEBP":
+        mime = "image/webp"
+    else:
+        mime = "image/jpeg"
+    return mime, base64.b64encode(raw).decode()
 
 
 def _extract_json(text: str) -> dict:
@@ -48,30 +79,43 @@ def _extract_json(text: str) -> dict:
 
 def ask(prompt: str, images: list[str | bytes], max_retries: int = 2) -> dict:
     """images — список путей к файлам (str) или сырых байтов (bytes)."""
-    imgs_b64 = [_b64(im) for im in images]
+    content: list[dict] = [{"type": "text", "text": prompt}]
+    for im in images:
+        mime, b64 = _b64(im)
+        content.append({"type": "image_url", "image_url": {"url": f"data:{mime};base64,{b64}"}})
 
     payload = {
         "model": MODEL,
-        "stream": False,
-        "messages": [{"role": "user", "content": prompt, "images": imgs_b64}],
-        "options": {"temperature": TEMPERATURE},
+        "temperature": TEMPERATURE,
+        "messages": [{"role": "user", "content": content}],
+    }
+    headers = {
+        "Authorization": f"Bearer {ALEM_KEY}",
+        "Content-Type": "application/json",
     }
 
     last_err = None
-    for _ in range(max_retries + 1):
+    for attempt in range(max_retries + 1):
         try:
             t0 = time.time()
             with httpx.Client(timeout=TIMEOUT) as client:
-                r = client.post(OLLAMA_URL, json=payload)
+                r = client.post(ALEM_URL, json=payload, headers=headers)
+                # 4xx (ключ/модель/формат) повтором не чинится — сразу ошибку
+                if 400 <= r.status_code < 500 and r.status_code != 429:
+                    raise VLMError(f"HTTP {r.status_code}: {r.text[:300]}")
                 r.raise_for_status()
-            content = r.json()["message"]["content"]
-            data = _extract_json(content)
+            content_txt = r.json()["choices"][0]["message"]["content"]
+            data = _extract_json(content_txt)
             data["_meta"] = {"model": MODEL, "latency_ms": int((time.time() - t0) * 1000)}
             return data
         except json.JSONDecodeError as e:
             last_err = f"JSON parse error: {e}"
+        except VLMError:
+            raise
         except Exception as e:  # noqa: BLE001
             last_err = str(e)
+        if attempt < max_retries:
+            time.sleep(1.5)
     raise VLMError(last_err or "unknown VLM error")
 
 
